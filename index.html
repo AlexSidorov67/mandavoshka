@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Онлайн Арена — Мультиплеер</title>
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body {
+            background: #0d1117;
+            color: #e6edf3;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+        #lobby {
+            background: #161b22;
+            border: 1px solid #30363d;
+            border-radius: 12px;
+            padding: 24px;
+            width: 90%;
+            max-width: 400px;
+            text-align: center;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+        }
+        h1 {
+            font-size: 22px;
+            margin-bottom: 16px;
+            color: #58a6ff;
+        }
+        .section {
+            margin-bottom: 18px;
+            padding-bottom: 18px;
+            border-bottom: 1px solid #21262d;
+        }
+        .section:last-child {
+            border-bottom: none;
+            margin-bottom: 0;
+            padding-bottom: 0;
+        }
+        label {
+            display: block;
+            font-size: 13px;
+            color: #8b949e;
+            margin-bottom: 6px;
+        }
+        input {
+            width: 100%;
+            padding: 10px 12px;
+            background: #0d1117;
+            border: 1px solid #30363d;
+            border-radius: 6px;
+            color: #fff;
+            font-size: 15px;
+            margin-bottom: 10px;
+            text-align: center;
+        }
+        input:focus {
+            outline: none;
+            border-color: #58a6ff;
+        }
+        button {
+            width: 100%;
+            padding: 11px;
+            border: none;
+            border-radius: 6px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: 0.15s;
+        }
+        .btn-primary {
+            background: #238636;
+            color: #fff;
+        }
+        .btn-primary:hover {
+            background: #2ea043;
+        }
+        .btn-secondary {
+            background: #1f6feb;
+            color: #fff;
+        }
+        .btn-secondary:hover {
+            background: #388bfd;
+        }
+        .btn-copy {
+            background: #30363d;
+            color: #e6edf3;
+            margin-top: 6px;
+            font-size: 13px;
+            padding: 8px;
+        }
+        .id-box {
+            background: #0d1117;
+            border: 1px dashed #58a6ff;
+            padding: 10px;
+            border-radius: 6px;
+            font-family: monospace;
+            font-size: 18px;
+            letter-spacing: 2px;
+            color: #58a6ff;
+            margin-top: 6px;
+        }
+        #status {
+            margin-top: 12px;
+            font-size: 13px;
+            color: #f0883e;
+            min-height: 18px;
+        }
+        #game-container {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+            height: 100vh;
+            justify-content: space-between;
+            padding: 10px;
+        }
+        #hud {
+            display: flex;
+            justify-content: space-between;
+            width: 100%;
+            max-width: 600px;
+            background: #161b22;
+            padding: 10px 16px;
+            border-radius: 8px;
+            border: 1px solid #30363d;
+            font-weight: bold;
+            font-size: 15px;
+        }
+        canvas {
+            background: #161b22;
+            border: 2px solid #30363d;
+            border-radius: 8px;
+            max-width: 100%;
+            max-height: 70vh;
+            touch-action: none;
+        }
+        #mobile-controls {
+            display: flex;
+            gap: 12px;
+            width: 100%;
+            max-width: 400px;
+            justify-content: center;
+            margin-bottom: 8px;
+        }
+        .ctrl-btn {
+            background: #21262d;
+            border: 1px solid #30363d;
+            color: #fff;
+            padding: 14px;
+            border-radius: 10px;
+            font-size: 18px;
+            flex: 1;
+            active: background #30363d;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="lobby">
+        <h1>Онлайн-игра P2P</h1>
+        
+        <div class="section">
+            <label>Ваш никнейм</label>
+            <input type="text" id="nickname" placeholder="Игрок" maxlength="14">
+        </div>
+
+        <div class="section">
+            <label>Ваш код комнаты (передайте другу)</label>
+            <div class="id-box" id="my-id">Загрузка...</div>
+            <button class="btn-copy" onclick="copyInvite()">Скопировать ссылку-приглашение</button>
+        </div>
+
+        <div class="section">
+            <label>Или введите код друга для входа</label>
+            <input type="text" id="join-id" placeholder="Код комнаты" style="text-transform: uppercase;">
+            <button class="btn-secondary" onclick="connectToPeer()">Подключиться к игре</button>
+        </div>
+
+        <div id="status">Инициализация сети...</div>
+    </div>
+
+    <div id="game-container">
+        <div id="hud">
+            <span id="p1-score" style="color: #58a6ff;">Вы: 0</span>
+            <span id="room-info" style="color: #8b949e; font-size: 13px;">Онлайн</span>
+            <span id="p2-score" style="color: #f85149;">Соперник: 0</span>
+        </div>
+
+        <canvas id="gameCanvas" width="600" height="400"></canvas>
+
+        <div id="mobile-controls">
+            <button class="ctrl-btn" id="btn-left">◀</button>
+            <button class="ctrl-btn" id="btn-up">▲</button>
+            <button class="ctrl-btn" id="btn-down">▼</button>
+            <button class="ctrl-btn" id="btn-right">▶</button>
+            <button class="ctrl-btn" id="btn-fire" style="background:#da3633;">●</button>
+        </div>
+    </div>
+
+    <script>
+        // Генерация короткого 5-значного ID комнаты
+        const shortId = Math.random().toString(36).substring(2, 7).toUpperCase();
+        const peer = new Peer('MANDAVOSHKA-' + shortId);
+        let conn = null;
+        let isHost = false;
+
+        const statusEl = document.getElementById('status');
+        const myIdEl = document.getElementById('my-id');
+        const joinInput = document.getElementById('join-id');
+
+        // Проверка ?room= в URL для автоподключения по ссылке
+        const urlParams = new URLSearchParams(window.location.search);
+        const roomFromUrl = urlParams.get('room');
+        if (roomFromUrl) {
+            joinInput.value = roomFromUrl.toUpperCase();
+        }
+
+        peer.on('open', (id) => {
+            myIdEl.textContent = shortId;
+            statusEl.textContent = 'Готово! Ждём соперника или введите код.';
+            statusEl.style.color = '#3fb950';
+            if (roomFromUrl) {
+                connectToPeer();
+            }
+        });
+
+        // Входящее подключение (вы — хост)
+        peer.on('connection', (connection) => {
+            if (conn) {
+                connection.close();
+                return;
+            }
+            conn = connection;
+            isHost = true;
+            setupConnection();
+        });
+
+        peer.on('error', (err) => {
+            statusEl.style.color = '#f85149';
+            statusEl.textContent = 'Ошибка сети: ' + err.type;
+        });
+
+        // Исходящее подключение (вы — гость)
+        function connectToPeer() {
+            const target = joinInput.value.trim().toUpperCase();
+            if (!target) return;
+            statusEl.style.color = '#f0883e';
+            statusEl.textContent = 'Подключение к ' + target + '...';
+            conn = peer.connect('MANDAVOSHKA-' + target);
+            isHost = false;
+            setupConnection();
+        }
+
+        function copyInvite() {
+            const url = new URL(window.location.href);
+            url.searchParams.set('room', shortId);
+            navigator.clipboard.writeText(url.toString()).then(() => {
+                statusEl.style.color = '#3fb950';
+                statusEl.textContent = 'Ссылка скопирована! Отправьте её другу.';
+            });
+        }
+
+        // --- ИГРОВАЯ ЛОГИКА ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let myName = 'Игрок';
+        let enemyName = 'Соперник';
+
+        const state = {
+            me: { x: 100, y: 200, color: '#58a6ff', score: 0, vx: 0, vy: 0 },
+            enemy: { x: 500, y: 200, color: '#f85149', score: 0 },
+            bullets: [],
+            star: { x: 300, y: 200 }
+        };
+
+        function setupConnection() {
+            conn.on('open', () => {
+                myName = document.getElementById('nickname').value.trim() || (isHost ? 'Хост' : 'Гость');
+                if (!isHost) {
+                    state.me.x = 500;
+                    state.enemy.x = 100;
+                }
+                document.getElementById('lobby').style.display = 'none';
+                document.getElementById('game-container').style.display = 'flex';
+                
+                conn.send({ type: 'hello', name: myName });
+                requestAnimationFrame(gameLoop);
+            });
+
+            conn.on('data', (data) => {
+                if (data.type === 'hello') {
+                    enemyName = data.name;
+                    updateHud();
+                } else if (data.type === 'state') {
+                    state.enemy.x = data.x;
+                    state.enemy.y = data.y;
+                    state.enemy.score = data.score;
+                    if (!isHost && data.star) {
+                        state.star = data.star;
+                    }
+                    updateHud();
+                } else if (data.type === 'shoot') {
+                    state.bullets.push({
+                        x: data.x,
+                        y: data.y,
+                        vx: data.vx,
+                        vy: data.vy,
+                        owner: 'enemy'
+                    });
+                } else if (data.type === 'star_collected' && isHost) {
+                    respawnStar();
+                }
+            });
+
+            conn.on('close', () => {
+                alert('Соперник отключился');
+                location.reload();
+            });
+        }
+
+        function respawnStar() {
+            state.star.x = 50 + Math.random() * (canvas.width - 100);
+            state.star.y = 50 + Math.random() * (canvas.height - 100);
+        }
+
+        function updateHud() {
+            document.getElementById('p1-score').textContent = `${myName}: ${state.me.score}`;
+            document.getElementById('p2-score').textContent = `${enemyName}: ${state.enemy.score}`;
+        }
+
+        // Управление (клавиатура + кнопки)
+        const keys = {};
+        window.addEventListener('keydown', e => {
+            keys[e.code] = true;
+            if (e.code === 'Space') shoot();
+        });
+        window.addEventListener('keyup', e => keys[e.code] = false);
+
+        function bindBtn(id, key) {
+            const el = document.getElementById(id);
+            el.addEventListener('touchstart', e => { e.preventDefault(); keys[key] = true; });
+            el.addEventListener('touchend', e => { e.preventDefault(); keys[key] = false; });
+            el.addEventListener('mousedown', () => keys[key] = true);
+            el.addEventListener('mouseup', () => keys[key] = false);
+        }
+        bindBtn('btn-left', 'ArrowLeft');
+        bindBtn('btn-right', 'ArrowRight');
+        bindBtn('btn-up', 'ArrowUp');
+        bindBtn('btn-down', 'ArrowDown');
+        document.getElementById('btn-fire').addEventListener('touchstart', e => { e.preventDefault(); shoot(); });
+        document.getElementById('btn-fire').addEventListener('click', shoot);
+
+        let lastShot = 0;
+        function shoot() {
+            const now = Date.now();
+            if (now - lastShot < 350 || !conn) return;
+            lastShot = now;
+
+            const dx = state.enemy.x - state.me.x;
+            const dy = state.enemy.y - state.me.y;
+            const dist = Math.hypot(dx, dy) || 1;
+            const speed = 7;
+            const vx = (dx / dist) * speed;
+            const vy = (dy / dist) * speed;
+
+            state.bullets.push({ x: state.me.x, y: state.me.y, vx, vy, owner: 'me' });
+            conn.send({ type: 'shoot', x: state.me.x, y: state.me.y, vx, vy });
+        }
+
+        function gameLoop() {
+            const speed = 4;
+            if (keys['ArrowLeft'] || keys['KeyA']) state.me.x -= speed;
+            if (keys['ArrowRight'] || keys['KeyD']) state.me.x += speed;
+            if (keys['ArrowUp'] || keys['KeyW']) state.me.y -= speed;
+            if (keys['ArrowDown'] || keys['KeyS']) state.me.y += speed;
+
+            state.me.x = Math.max(15, Math.min(canvas.width - 15, state.me.x));
+            state.me.y = Math.max(15, Math.min(canvas.height - 15, state.me.y));
+
+            // Проверка сбора звезды
+            if (Math.hypot(state.me.x - state.star.x, state.me.y - state.star.y) < 25) {
+                state.me.score += 1;
+                updateHud();
+                if (isHost) {
+                    respawnStar();
+                } else {
+                    state.star.x = -100; // временно скрываем до синхронизации
+                    conn.send({ type: 'star_collected' });
+                }
+            }
+
+            // Обновление пуль
+            for (let i = state.bullets.length - 1; i >= 0; i--) {
+                const b = state.bullets[i];
+                b.x += b.vx;
+                b.y += b.vy;
+
+                if (b.x < 0 || b.x > canvas.width || b.y < 0 || b.y > canvas.height) {
+                    state.bullets.splice(i, 1);
+                    continue;
+                }
+
+                if (b.owner === 'me' && Math.hypot(b.x - state.enemy.x, b.y - state.enemy.y) < 20) {
+                    state.me.score += 2;
+                    updateHud();
+                    state.bullets.splice(i, 1);
+                } else if (b.owner === 'enemy' && Math.hypot(b.x - state.me.x, b.y - state.me.y) < 20) {
+                    state.bullets.splice(i, 1);
+                }
+            }
+
+            // Отправка позиции сопернику
+            if (conn && conn.open) {
+                const payload = {
+                    type: 'state',
+                    x: state.me.x,
+                    y: state.me.y,
+                    score: state.me.score
+                };
+                if (isHost) payload.star = state.star;
+                conn.send(payload);
+            }
+
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Звезда
+            ctx.fillStyle = '#e3b341';
+            ctx.beginPath();
+            ctx.arc(state.star.x, state.star.y, 10, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Игрок
+            ctx.fillStyle = state.me.color;
+            ctx.beginPath();
+            ctx.arc(state.me.x, state.me.y, 15, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Соперник
+            ctx.fillStyle = state.enemy.color;
+            ctx.beginPath();
+            ctx.arc(state.enemy.x, state.enemy.y, 15, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Пули
+            state.bullets.forEach(b => {
+                ctx.fillStyle = b.owner === 'me' ? '#79c0ff' : '#ffa198';
+                ctx.beginPath();
+                ctx.arc(b.x, b.y, 5, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        }
+    </script>
+</body>
+</html>
